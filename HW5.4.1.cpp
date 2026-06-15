@@ -1,8 +1,16 @@
-﻿﻿#include <pqxx/pqxx>
+﻿#include <pqxx/pqxx>
 #include <iostream>
 #include <string>
 #include <stdexcept>
 #include <regex>
+#include <vector>
+
+struct ClientData {
+    int id;
+    std::string name;
+    std::string surname;
+    std::string email;
+};
 
 class DatabaseManager {
 private:
@@ -35,18 +43,17 @@ public:
 
         tr.commit();
         return true;
-
     }
 
     bool insertClient(const std::string& name, const std::string& surname, const std::string& email)
     {
-
         pqxx::work wc(conn);
         std::string query = "INSERT INTO Clients (name, surname, email) VALUES ($1, $2, $3)";
         wc.exec_params(query, name, surname, email);
         wc.commit();
         return true;
     }
+
     bool insertNumber(const std::string& number, const int id) {
         pqxx::work wc(conn);
         std::string query = "INSERT INTO Numbers (number, client_id) VALUES ($1, $2)";
@@ -63,7 +70,7 @@ public:
         {
             std::cerr << "There is no this ID" << "\n";
             return false;
-        };
+        }
         wc.commit();
         return true;
     }
@@ -98,22 +105,22 @@ public:
         return true;
     }
 
-    void searchClients(const std::string& searchText) {
+    std::vector<ClientData> searchClients(const std::string& searchText) {
+        std::vector<ClientData> results;
         pqxx::work wc(conn);
         std::string query = "SELECT * FROM Clients WHERE name LIKE $1 OR surname LIKE $1 OR email LIKE $1";
         pqxx::result result = wc.exec_params(query, "%" + searchText + "%");
 
-        if (result.empty()) {
-            std::cout << "No clients were found." << "\n";
+        for (const auto& row : result) {
+            ClientData client;
+            client.id = row["id"].as<int>();
+            client.name = row["name"].as<std::string>();
+            client.surname = row["surname"].as<std::string>();
+            client.email = row["email"].as<std::string>();
+            results.push_back(client);
         }
-        else {
-            std::cout << "Found clients:" << "\n";
-            for (const auto& row : result) {
-                std::cout << "ID: " << row["id"].as<int>() << ", Name: " << row["name"].as<std::string>()
-                    << ", Surname: " << row["surname"].as<std::string>()
-                    << ", Email: " << row["email"].as<std::string>() << "\n";
-            }
-        }
+
+        return results;
     }
 };
 
@@ -241,7 +248,9 @@ int main()
                     std::cout << "Enter search term: ";
                     std::cin >> searchTerm;
 
-                    db.searchClients(searchTerm);
+                    auto clients = db.searchClients(searchTerm);
+
+                    printSearchResults(clients);
                     break;
                 }
                 case 0:
@@ -251,14 +260,7 @@ int main()
                     std::cout << "Invalid choice." << "\n";
                 }
             }
-            catch (const std::exception& e)
-            {
+            catch (const std::exception& e) {
                 std::cerr << "An error occurred processing the request: " << e.what() << "\n";
             }
         }
-    }
-    catch (const std::exception& e) {
-        std::cerr << "Critical error: " << e.what() << "\n";
-    }
-    return 0;
-}
